@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: nexus-postgres
+    environment:
+      POSTGRES_DB: nexus_db
+      POSTGRES_USER: nexus_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  app:
+    build: ./services
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      - postgres
+    profiles:
+      - tools
+
+  sandbox-db:
+    image: postgres:16
+    container_name: nexus-sandbox
+    environment:
+      POSTGRES_DB: sandbox_db
+      POSTGRES_USER: sandbox_admin
+      POSTGRES_PASSWORD: ${SANDBOX_PASSWORD}
+    volumes:
+      - sandbox_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks:
+      - sandbox_net
+    restart: unless-stopped
+
+  sandbox-app:
+    build: ./services
+    environment:
+      SANDBOX_PASSWORD: ${SANDBOX_PASSWORD}
+    volumes:
+      - ./sandbox/case_auto.json:/input/case.json:ro
+    networks:
+      - sandbox_net
+    depends_on:
+      - sandbox-db
+    profiles:
+      - tools
+
+volumes:
+  postgres_data:
+  sandbox_data:
+
+networks:
+  sandbox_net:
+    internal: true
