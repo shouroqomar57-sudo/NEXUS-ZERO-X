@@ -9,18 +9,28 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - main_db_net
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   app:
     build: ./services
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    networks:
+      - main_db_net
     profiles:
       - tools
 
-  
   payment-service:
     build: ./services
     container_name: nexus-payment
@@ -28,10 +38,13 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
-
+    networks:
+      - app_net
+      - main_db_net
 
   sandbox-db:
     image: postgres:16
@@ -46,6 +59,12 @@ services:
     networks:
       - sandbox_net
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   sandbox-app:
     build: ./services
@@ -56,7 +75,8 @@ services:
     networks:
       - sandbox_net
     depends_on:
-      - sandbox-db
+      sandbox-db:
+        condition: service_healthy
     profiles:
       - tools
 
@@ -65,5 +85,13 @@ volumes:
   sandbox_data:
 
 networks:
+  app_net:
+    driver: bridge
+
+  main_db_net:
+    driver: bridge
+    internal: true
+
   sandbox_net:
+    driver: bridge
     internal: true
